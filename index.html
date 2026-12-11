@@ -1,0 +1,977 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <link rel="stylesheet" href="css/dashboard.css">
+        <title>IoT Web-GIS Based Smart Drainage Dashboard</title>
+    </head>
+    <body>
+        <!-- Top Navigation Bar (56px) -->
+        <header class="smc-navbar" role="banner">
+            <div class="smc-brand">
+                <div class="smc-brand-mark" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <line x1="12" y1="3" x2="12" y2="9"></line>
+                        <line x1="12" y1="15" x2="12" y2="21"></line>
+                        <line x1="3" y1="12" x2="9" y2="12"></line>
+                        <line x1="15" y1="12" x2="21" y2="12"></line>
+                    </svg>
+                </div>
+                <div class="smc-brand-text">
+                    <h1 class="smc-brand-title" title="IoT Web-GIS Based Smart Drainage Dashboard">IoT Web-GIS Based Smart Drainage Dashboard</h1>
+                    <p class="smc-brand-subtitle">IoT Manhole &amp; Worker Safety Monitoring</p>
+                </div>
+            </div>
+
+            <div class="smc-nav-actions">
+                <div class="smc-status-pill" id="smc-connection-pill" title="Firebase RTDB live telemetry link">
+                    <span class="smc-status-dot" aria-hidden="true"></span>
+                    <span id="smc-connection-text">CONNECTING</span>
+                </div>
+
+                <button type="button" class="smc-btn" id="smc-btn-locate" title="Center map on Manhole #01">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M12 2v4m0 12v4M2 12h4m12 0h4"></path>
+                    </svg>
+                    <span class="smc-label-desktop">Locate Live Node</span>
+                    <span class="smc-label-mobile">Locate</span>
+                </button>
+
+                <button type="button" class="smc-btn smc-btn-primary" id="smc-btn-history">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                    </svg>
+                    <span class="smc-label-desktop">Alert History</span>
+                    <span class="smc-label-mobile">Alerts</span>
+                    <span class="smc-count-badge" id="smc-alert-count-badge" hidden>0</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Full-Viewport Map & Telemetry Workspace -->
+        <main class="smc-workspace" id="smc-workspace">
+            <!-- Conditional Emergency Top Banner (Visible ONLY when zone >= 2) -->
+            <div class="smc-emergency-banner" id="smc-emergency-banner" role="alert" hidden>
+                <div class="smc-emergency-content">
+                    <span class="smc-emergency-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                    </span>
+                    <span class="smc-emergency-text" id="smc-emergency-text">EMERGENCY ALERT — Manhole #01 Hazard Detected</span>
+                </div>
+                <button type="button" class="smc-btn-emergency-locate" id="smc-btn-emergency-locate">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M12 2v4m0 12v4M2 12h4m12 0h4"></path>
+                    </svg>
+                    <span>Locate</span>
+                </button>
+            </div>
+
+            <!-- Map Stage (Flex-1 below Emergency Banner) -->
+            <div class="smc-map-stage" id="smc-map-stage">
+                <!-- Existing qgis2web Map Container -->
+                <div id="map">
+                </div>
+
+                <!-- Mobile Floating Layers Button (Visible < 768px) -->
+                <button type="button" class="smc-mobile-layers-btn" id="smc-mobile-layers-btn" aria-controls="smc-control-column" aria-expanded="false">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                        <polyline points="2 17 12 22 22 17"></polyline>
+                        <polyline points="2 12 12 17 22 12"></polyline>
+                    </svg>
+                    <span>Layers</span>
+                </button>
+
+                <!-- Mobile Drawer Backdrop -->
+                <div class="smc-mobile-backdrop" id="smc-mobile-backdrop" hidden></div>
+
+                <!-- Left-Side Warm Editorial Control Column (Catalog + Legend + Sticky Footer) -->
+                <aside class="smc-control-column" id="smc-control-column" aria-label="SMC GIS Layer Catalog and Safety Legend">
+                    <button type="button" class="smc-column-toggle" id="smc-column-toggle" aria-expanded="true" title="Collapse Control Panel" aria-label="Collapse Control Panel">
+                        <svg class="smc-column-toggle-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="15 18 9 12 15 6"></polyline>
+                        </svg>
+                    </button>
+
+                    <!-- Catalog Header + Layer Search -->
+                    <div class="smc-catalog-header">
+                        <div class="smc-catalog-title-row">
+                            <div class="smc-catalog-title-left">
+                                <span class="smc-catalog-kicker">LAYER CATALOG &amp; CONTROLS</span>
+                                <span class="smc-catalog-count" id="smc-layer-count-badge">10 Layers</span>
+                            </div>
+                            <button type="button" class="smc-mobile-close-btn" id="smc-mobile-close-sidebar" aria-label="Close Layers Panel" title="Close">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div class="smc-search-wrap">
+                            <svg class="smc-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input type="search" class="smc-search-input" id="smc-layer-search" placeholder="Search layers (manhole, sewer, ward...)" autocomplete="off" aria-label="Search GIS layers">
+                        </div>
+                    </div>
+
+                    <!-- Scrollable Accordion Cards + 3-Tier Safety Legend -->
+                    <div class="smc-column-scroll">
+                        <div class="smc-catalog-accordions" id="smc-catalog-accordions"></div>
+                        <div class="smc-catalog-empty" id="smc-catalog-empty" hidden>No layers match your search.</div>
+
+                        <!-- 3-Tier Safety Alert Legend Card -->
+                        <section class="smc-legend-card" id="smc-map-legend" aria-label="3-Tier Safety Alert Legend">
+                            <div class="smc-legend-card-header">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                </svg>
+                                <h2 class="smc-legend-card-title">3-Tier Safety Alert Legend</h2>
+                            </div>
+
+                            <div class="smc-legend-card-body">
+                                <ul class="smc-legend-list">
+                                    <li class="smc-legend-item">
+                                        <span class="smc-legend-swatch is-safe" aria-hidden="true"></span>
+                                        <div class="smc-legend-text">
+                                            <span class="smc-legend-tier">Safe</span>
+                                            <span class="smc-legend-desc">Water &gt; 30 cm &amp; Normal Gas</span>
+                                        </div>
+                                    </li>
+                                    <li class="smc-legend-item">
+                                        <span class="smc-legend-swatch is-warning" aria-hidden="true"></span>
+                                        <div class="smc-legend-text">
+                                            <span class="smc-legend-tier">Warning</span>
+                                            <span class="smc-legend-desc">Water 20–30 cm</span>
+                                        </div>
+                                    </li>
+                                    <li class="smc-legend-item">
+                                        <span class="smc-legend-swatch is-danger" aria-hidden="true"></span>
+                                        <div class="smc-legend-text">
+                                            <span class="smc-legend-tier">Danger / Critical</span>
+                                            <span class="smc-legend-desc">Water &lt; 20 cm or Toxic Gas &gt; 1000 PPM</span>
+                                        </div>
+                                    </li>
+                                </ul>
+
+                                <div class="smc-legend-divider"></div>
+
+                                <div class="smc-legend-subhead">Node Type Key</div>
+                                <ul class="smc-legend-list">
+                                    <li class="smc-legend-item">
+                                        <span class="smc-legend-ring-icon" aria-hidden="true"></span>
+                                        <span class="smc-legend-node-strong">Live ESP32 Hardware Node</span>
+                                    </li>
+                                    <li class="smc-legend-item">
+                                        <span class="smc-legend-sim-icon" aria-hidden="true"></span>
+                                        <span>Simulated Network Nodes</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </section>
+                    </div>
+
+                    <!-- Sticky Sidebar Footer with Developer Credits -->
+                    <footer class="smc-sidebar-footer" id="smc-sidebar-footer">
+                        <div class="smc-footer-meta-row">
+                            <span class="smc-footer-crs">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+                                    <line x1="8" y1="2" x2="8" y2="18"></line>
+                                    <line x1="16" y1="6" x2="16" y2="22"></line>
+                                </svg>
+                                <span>Solapur CRS: EPSG:3857</span>
+                            </span>
+                            <span class="smc-footer-version">v1.0 IoT</span>
+                        </div>
+                        <div class="smc-footer-divider"></div>
+                        <div class="smc-footer-credits">
+                            <div class="smc-footer-credit-line">
+                                <svg class="smc-credit-icon-dev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="16 18 22 12 16 6"></polyline>
+                                    <polyline points="8 6 2 12 8 18"></polyline>
+                                </svg>
+                                <span>Designed &amp; Developed by: <strong class="smc-credit-author">Onkar Pandhare</strong></span>
+                            </div>
+                            <div class="smc-footer-credit-line">
+                                <svg class="smc-credit-icon-edu" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+                                    <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
+                                </svg>
+                                <span>MSc Geoinformatics PAHSUS &copy; 2026</span>
+                            </div>
+                        </div>
+                    </footer>
+                </aside>
+            </div>
+        </main>
+
+        <!-- Right Slide-Out Drawer: Alert History (360px) -->
+        <aside class="smc-history-drawer" id="smc-history-drawer" aria-label="Alert History" aria-hidden="true">
+            <div class="smc-drawer-header">
+                <div>
+                    <h2 class="smc-drawer-title">Alert History</h2>
+                    <p class="smc-drawer-subtitle">Manhole #01 &bull; Yellow &amp; Red Threshold Events</p>
+                </div>
+                <button type="button" class="smc-btn smc-btn-icon" id="smc-btn-close-drawer" title="Close Alert History" aria-label="Close Alert History">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="smc-drawer-toolbar">
+                <div class="smc-drawer-toolbar-actions">
+                    <button type="button" class="smc-btn smc-btn-sm" id="smc-btn-refresh-alerts">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="23 4 23 10 17 10"></polyline>
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                        </svg>
+                        <span>Refresh</span>
+                    </button>
+                    <button type="button" class="smc-btn smc-btn-sm" id="smc-btn-export-csv" disabled>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span>Export CSV</span>
+                    </button>
+                </div>
+                <span class="smc-alerts-meta" id="smc-alerts-summary">On-demand</span>
+            </div>
+
+            <div class="smc-drawer-body" id="smc-alerts-list">
+                <div class="smc-alert-state-box">Open this panel or click Refresh to fetch recorded threshold alerts.</div>
+            </div>
+        </aside>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="data/Muncipal_Boundary_7_2.js"></script>
+        <script src="data/Road_2_3.js"></script>
+        <script src="data/Str_Drainage_1_4.js"></script>
+        <script src="data/Sewer_Pipeline_Network_3_5.js"></script>
+        <script src="data/Chamber_Manhole_4_6.js"></script>
+        <script src="data/Critical_Manholes_Solapur_7.js"></script>
+        <script src="data/Top_High_Risk_Manholes_8.js"></script>
+        <script src="data/Ward_2026_5_9.js"></script>
+        <script>
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[17.660597602311555,75.88020286862302],[17.677531009142058,75.91336412366608]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('SMC IoT GIS | <a href="https://leafletjs.com" target="_blank" rel="noopener" title="A JS library for interactive maps">Leaflet</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    var img = popup._contentNode.querySelector('td img');
+                    if (img) {
+                        // If already loaded (cache), update immediately
+                        if (img.complete && img.naturalHeight > 0) {
+                            popup.update();
+                        } else {
+                            img.addEventListener('load', function() {
+                                popup.update();
+                            });
+                            img.addEventListener('error', function() {
+                                popup.update();
+                            });
+                        }
+                    }
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_GoogleTerrain_0');
+        map.getPane('pane_GoogleTerrain_0').style.zIndex = 400;
+        var layer_GoogleTerrain_0 = L.tileLayer('https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}', {
+            pane: 'pane_GoogleTerrain_0',
+            opacity: 1.0,
+            attribution: '<a href="https://www.google.at/permissions/geoguidelines/attr-guide.html">Map data ©2015 Google</a>',
+            minZoom: 1,
+            maxZoom: 28,
+            minNativeZoom: 0,
+            maxNativeZoom: 20
+        });
+        layer_GoogleTerrain_0;
+        // Default OFF: controlled via Left Map Layers & Basemap panel
+        map.createPane('pane_GoogleSatellite_1');
+        map.getPane('pane_GoogleSatellite_1').style.zIndex = 401;
+        var layer_GoogleSatellite_1 = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+            pane: 'pane_GoogleSatellite_1',
+            opacity: 1.0,
+            attribution: '<a href="https://www.google.at/permissions/geoguidelines/attr-guide.html">Map data ©2015 Google</a>',
+            minZoom: 1,
+            maxZoom: 28,
+            minNativeZoom: 0,
+            maxNativeZoom: 20
+        });
+        layer_GoogleSatellite_1;
+        map.addLayer(layer_GoogleSatellite_1);
+        function pop_Muncipal_Boundary_7_2(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['OBJECTID'] !== null ? autolinker.link(String(feature.properties['OBJECTID']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Area'] !== null ? autolinker.link(String(feature.properties['Area']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Muncipal_Boundary_7_2_0() {
+            return {
+                pane: 'pane_Muncipal_Boundary_7_2',
+                opacity: 1,
+                color: 'rgba(0,0,0,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 4.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Muncipal_Boundary_7_2');
+        map.getPane('pane_Muncipal_Boundary_7_2').style.zIndex = 402;
+        map.getPane('pane_Muncipal_Boundary_7_2').style['mix-blend-mode'] = 'normal';
+        var layer_Muncipal_Boundary_7_2 = new L.geoJson(json_Muncipal_Boundary_7_2, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Muncipal_Boundary_7_2',
+            layerName: 'layer_Muncipal_Boundary_7_2',
+            pane: 'pane_Muncipal_Boundary_7_2',
+            onEachFeature: pop_Muncipal_Boundary_7_2,
+            style: style_Muncipal_Boundary_7_2_0,
+        });
+        bounds_group.addLayer(layer_Muncipal_Boundary_7_2);
+        map.addLayer(layer_Muncipal_Boundary_7_2);
+        function pop_Road_2_3(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Road Type'] !== null ? autolinker.link(String(feature.properties['Road Type']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Road Numbe'] !== null ? autolinker.link(String(feature.properties['Road Numbe']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Road Name'] !== null ? autolinker.link(String(feature.properties['Road Name']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Pavement T'] !== null ? autolinker.link(String(feature.properties['Pavement T']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Authority'] !== null ? autolinker.link(String(feature.properties['Authority']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Traffic'] !== null ? autolinker.link(String(feature.properties['Traffic']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Landmark'] !== null ? autolinker.link(String(feature.properties['Landmark']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Length(m)'] !== null ? autolinker.link(String(feature.properties['Length(m)']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Width(m)'] !== null ? autolinker.link(String(feature.properties['Width(m)']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Remark'] !== null ? autolinker.link(String(feature.properties['Remark']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['SHAPE_Leng'] !== null ? autolinker.link(String(feature.properties['SHAPE_Leng']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Road_2_3_0() {
+            return {
+                pane: 'pane_Road_2_3',
+                opacity: 1,
+                color: 'rgba(225,89,137,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 1.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Road_2_3');
+        map.getPane('pane_Road_2_3').style.zIndex = 403;
+        map.getPane('pane_Road_2_3').style['mix-blend-mode'] = 'normal';
+        var layer_Road_2_3 = new L.geoJson(json_Road_2_3, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Road_2_3',
+            layerName: 'layer_Road_2_3',
+            pane: 'pane_Road_2_3',
+            onEachFeature: pop_Road_2_3,
+            style: style_Road_2_3_0,
+        });
+        bounds_group.addLayer(layer_Road_2_3);
+        // Default OFF: controlled via Left Map Layers & Basemap panel
+        function pop_Str_Drainage_1_4(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Type of Dr'] !== null ? autolinker.link(String(feature.properties['Type of Dr']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Classifica'] !== null ? autolinker.link(String(feature.properties['Classifica']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Constructi'] !== null ? autolinker.link(String(feature.properties['Constructi']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Authority'] !== null ? autolinker.link(String(feature.properties['Authority']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Landmark'] !== null ? autolinker.link(String(feature.properties['Landmark']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Length(m)'] !== null ? autolinker.link(String(feature.properties['Length(m)']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Width(m)'] !== null ? autolinker.link(String(feature.properties['Width(m)']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['SHAPE_Leng'] !== null ? autolinker.link(String(feature.properties['SHAPE_Leng']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Str_Drainage_1_4_0(feature) {
+            switch(String(feature.properties['Type of Dr'])) {
+                case 'Closed Combined Drain':
+                    return {
+                pane: 'pane_Str_Drainage_1_4',
+                opacity: 1,
+                color: 'rgba(247,251,255,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                case 'Closed Storm Water Drain':
+                    return {
+                pane: 'pane_Str_Drainage_1_4',
+                opacity: 1,
+                color: 'rgba(200,220,240,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                case 'Open Combined Drain':
+                    return {
+                pane: 'pane_Str_Drainage_1_4',
+                opacity: 1,
+                color: 'rgba(115,178,216,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                case 'Open Storm Water Drain':
+                    return {
+                pane: 'pane_Str_Drainage_1_4',
+                opacity: 1,
+                color: 'rgba(41,121,185,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                default:
+                    return {
+                pane: 'pane_Str_Drainage_1_4',
+                opacity: 1,
+                color: 'rgba(8,48,107,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+            }
+        }
+        map.createPane('pane_Str_Drainage_1_4');
+        map.getPane('pane_Str_Drainage_1_4').style.zIndex = 404;
+        map.getPane('pane_Str_Drainage_1_4').style['mix-blend-mode'] = 'normal';
+        var layer_Str_Drainage_1_4 = new L.geoJson(json_Str_Drainage_1_4, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Str_Drainage_1_4',
+            layerName: 'layer_Str_Drainage_1_4',
+            pane: 'pane_Str_Drainage_1_4',
+            onEachFeature: pop_Str_Drainage_1_4,
+            style: style_Str_Drainage_1_4_0,
+        });
+        bounds_group.addLayer(layer_Str_Drainage_1_4);
+        map.addLayer(layer_Str_Drainage_1_4);
+        function pop_Sewer_Pipeline_Network_3_5(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Type of Ne'] !== null ? autolinker.link(String(feature.properties['Type of Ne']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Length (Mt'] !== null ? autolinker.link(String(feature.properties['Length (Mt']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Internal D'] !== null ? autolinker.link(String(feature.properties['Internal D']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Pipe Mater'] !== null ? autolinker.link(String(feature.properties['Pipe Mater']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Zone'] !== null ? autolinker.link(String(feature.properties['Zone']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Remark (if'] !== null ? autolinker.link(String(feature.properties['Remark (if']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['SHAPE_Leng'] !== null ? autolinker.link(String(feature.properties['SHAPE_Leng']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Sewer_Pipeline_Network_3_5_0() {
+            return {
+                pane: 'pane_Sewer_Pipeline_Network_3_5',
+                opacity: 1,
+                color: 'rgba(136,136,136,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 1.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Sewer_Pipeline_Network_3_5');
+        map.getPane('pane_Sewer_Pipeline_Network_3_5').style.zIndex = 405;
+        map.getPane('pane_Sewer_Pipeline_Network_3_5').style['mix-blend-mode'] = 'normal';
+        var layer_Sewer_Pipeline_Network_3_5 = new L.geoJson(json_Sewer_Pipeline_Network_3_5, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Sewer_Pipeline_Network_3_5',
+            layerName: 'layer_Sewer_Pipeline_Network_3_5',
+            pane: 'pane_Sewer_Pipeline_Network_3_5',
+            onEachFeature: pop_Sewer_Pipeline_Network_3_5,
+            style: style_Sewer_Pipeline_Network_3_5_0,
+        });
+        bounds_group.addLayer(layer_Sewer_Pipeline_Network_3_5);
+        map.addLayer(layer_Sewer_Pipeline_Network_3_5);
+        function pop_Chamber_Manhole_4_6(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Zone'] !== null ? autolinker.link(String(feature.properties['Zone']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['chmb_no'] !== null ? autolinker.link(String(feature.properties['chmb_no']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['lat'] !== null ? autolinker.link(String(feature.properties['lat']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['long'] !== null ? autolinker.link(String(feature.properties['long']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['depth'] !== null ? autolinker.link(String(feature.properties['depth']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['chmbr_type'] !== null ? autolinker.link(String(feature.properties['chmbr_type']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['diameter'] !== null ? autolinker.link(String(feature.properties['diameter']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['chmbr_mat'] !== null ? autolinker.link(String(feature.properties['chmbr_mat']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Chamber_Manhole_4_6_0() {
+            return {
+                pane: 'pane_Chamber_Manhole_4_6',
+                radius: 4.0,
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(196,60,57,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Chamber_Manhole_4_6');
+        map.getPane('pane_Chamber_Manhole_4_6').style.zIndex = 406;
+        map.getPane('pane_Chamber_Manhole_4_6').style['mix-blend-mode'] = 'normal';
+        var layer_Chamber_Manhole_4_6 = new L.geoJson(json_Chamber_Manhole_4_6, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Chamber_Manhole_4_6',
+            layerName: 'layer_Chamber_Manhole_4_6',
+            pane: 'pane_Chamber_Manhole_4_6',
+            onEachFeature: pop_Chamber_Manhole_4_6,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.circleMarker(latlng, style_Chamber_Manhole_4_6_0(feature));
+            },
+        });
+        bounds_group.addLayer(layer_Chamber_Manhole_4_6);
+        // Default OFF: controlled via Left Map Layers & Basemap panel
+        function pop_Critical_Manholes_Solapur_7(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Zone'] !== null ? autolinker.link(String(feature.properties['Zone']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['chmb_no'] !== null ? autolinker.link(String(feature.properties['chmb_no']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['lat'] !== null ? autolinker.link(String(feature.properties['lat']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['long'] !== null ? autolinker.link(String(feature.properties['long']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['depth'] !== null ? autolinker.link(String(feature.properties['depth']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['chmbr_type'] !== null ? autolinker.link(String(feature.properties['chmbr_type']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['diameter'] !== null ? autolinker.link(String(feature.properties['diameter']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['chmbr_mat'] !== null ? autolinker.link(String(feature.properties['chmbr_mat']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['pipe_count'] !== null ? autolinker.link(String(feature.properties['pipe_count']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Critical_Manholes_Solapur_7_0() {
+            return {
+                pane: 'pane_Critical_Manholes_Solapur_7',
+                radius: 4.0,
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(145,82,45,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Critical_Manholes_Solapur_7');
+        map.getPane('pane_Critical_Manholes_Solapur_7').style.zIndex = 407;
+        map.getPane('pane_Critical_Manholes_Solapur_7').style['mix-blend-mode'] = 'normal';
+        var layer_Critical_Manholes_Solapur_7 = new L.geoJson(json_Critical_Manholes_Solapur_7, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Critical_Manholes_Solapur_7',
+            layerName: 'layer_Critical_Manholes_Solapur_7',
+            pane: 'pane_Critical_Manholes_Solapur_7',
+            onEachFeature: pop_Critical_Manholes_Solapur_7,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.circleMarker(latlng, style_Critical_Manholes_Solapur_7_0(feature));
+            },
+        });
+        bounds_group.addLayer(layer_Critical_Manholes_Solapur_7);
+        // Default OFF: controlled via Left Map Layers & Basemap panel
+        function pop_Top_High_Risk_Manholes_8(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Zone'] !== null ? autolinker.link(String(feature.properties['Zone']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['chmb_no'] !== null ? autolinker.link(String(feature.properties['chmb_no']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['lat'] !== null ? autolinker.link(String(feature.properties['lat']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['long'] !== null ? autolinker.link(String(feature.properties['long']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['depth'] !== null ? autolinker.link(String(feature.properties['depth']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['chmbr_type'] !== null ? autolinker.link(String(feature.properties['chmbr_type']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['diameter'] !== null ? autolinker.link(String(feature.properties['diameter']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['chmbr_mat'] !== null ? autolinker.link(String(feature.properties['chmbr_mat']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['pipe_count'] !== null ? autolinker.link(String(feature.properties['pipe_count']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Top_High_Risk_Manholes_8_0() {
+            return {
+                pane: 'pane_Top_High_Risk_Manholes_8',
+                radius: 4.0,
+                opacity: 1,
+                color: 'rgba(128,17,25,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 2.0,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(219,30,42,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Top_High_Risk_Manholes_8');
+        map.getPane('pane_Top_High_Risk_Manholes_8').style.zIndex = 408;
+        map.getPane('pane_Top_High_Risk_Manholes_8').style['mix-blend-mode'] = 'normal';
+        var layer_Top_High_Risk_Manholes_8 = new L.geoJson(json_Top_High_Risk_Manholes_8, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Top_High_Risk_Manholes_8',
+            layerName: 'layer_Top_High_Risk_Manholes_8',
+            pane: 'pane_Top_High_Risk_Manholes_8',
+            onEachFeature: pop_Top_High_Risk_Manholes_8,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.circleMarker(latlng, style_Top_High_Risk_Manholes_8_0(feature));
+            },
+        });
+        bounds_group.addLayer(layer_Top_High_Risk_Manholes_8);
+        map.addLayer(layer_Top_High_Risk_Manholes_8);
+        function pop_Ward_2026_5_9(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['fid'] !== null ? autolinker.link(String(feature.properties['fid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Prabhag_Na'] !== null ? autolinker.link(String(feature.properties['Prabhag_Na']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Prabhag_No'] !== null ? autolinker.link(String(feature.properties['Prabhag_No']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Ward_2026_5_9_0() {
+            return {
+                pane: 'pane_Ward_2026_5_9',
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 3.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(152,125,183,0.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Ward_2026_5_9');
+        map.getPane('pane_Ward_2026_5_9').style.zIndex = 409;
+        map.getPane('pane_Ward_2026_5_9').style['mix-blend-mode'] = 'normal';
+        var layer_Ward_2026_5_9 = new L.geoJson(json_Ward_2026_5_9, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Ward_2026_5_9',
+            layerName: 'layer_Ward_2026_5_9',
+            pane: 'pane_Ward_2026_5_9',
+            onEachFeature: pop_Ward_2026_5_9,
+            style: style_Ward_2026_5_9_0,
+        });
+        bounds_group.addLayer(layer_Ward_2026_5_9);
+        map.addLayer(layer_Ward_2026_5_9);
+        var overlaysTree = [
+            {label: '<img src="legend/Ward_2026_5_9.png" /> Ward_2026_5', layer: layer_Ward_2026_5_9},
+            {label: '<img src="legend/Top_High_Risk_Manholes_8.png" /> Top_High_Risk_Manholes', layer: layer_Top_High_Risk_Manholes_8},
+            {label: '<img src="legend/Critical_Manholes_Solapur_7.png" /> Critical_Manholes_Solapur', layer: layer_Critical_Manholes_Solapur_7},
+            {label: '<img src="legend/Chamber_Manhole_4_6.png" /> Chamber_Manhole_4', layer: layer_Chamber_Manhole_4_6},
+            {label: '<img src="legend/Sewer_Pipeline_Network_3_5.png" /> Sewer_Pipeline_Network_3', layer: layer_Sewer_Pipeline_Network_3_5},
+            {label: 'Str_Drainage_1<br /><table><tr><td style="text-align: center;"><img src="legend/Str_Drainage_1_4_ClosedCombinedDrain0.png" /></td><td>Closed Combined Drain</td></tr><tr><td style="text-align: center;"><img src="legend/Str_Drainage_1_4_ClosedStormWaterDrain1.png" /></td><td>Closed Storm Water Drain</td></tr><tr><td style="text-align: center;"><img src="legend/Str_Drainage_1_4_OpenCombinedDrain2.png" /></td><td>Open Combined Drain</td></tr><tr><td style="text-align: center;"><img src="legend/Str_Drainage_1_4_OpenStormWaterDrain3.png" /></td><td>Open Storm Water Drain</td></tr><tr><td style="text-align: center;"><img src="legend/Str_Drainage_1_4_4.png" /></td><td></td></tr></table>', layer: layer_Str_Drainage_1_4},
+            {label: '<img src="legend/Road_2_3.png" /> Road_2', layer: layer_Road_2_3},
+            {label: '<img src="legend/Muncipal_Boundary_7_2.png" /> Muncipal_Boundary_7', layer: layer_Muncipal_Boundary_7_2},
+            {label: "Google Satellite", layer: layer_GoogleSatellite_1},
+            {label: "Google Terrain", layer: layer_GoogleTerrain_0},]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            //namedToggle: true,
+            //selectorBack: false,
+            //closedSymbol: '&#8862; &#x1f5c0;',
+            //openedSymbol: '&#8863; &#x1f5c1;',
+            //collapseAll: 'Collapse all',
+            //expandAll: 'Expand all',
+            collapsed: true,
+        });
+        // Replaced by Left-Side Control Column (Map Layers & Basemap panel)
+        // lay.addTo(map);
+        setBounds();
+        </script>
+        <script src="js/iot-dashboard.js"></script>
+    </body>
+</html>
